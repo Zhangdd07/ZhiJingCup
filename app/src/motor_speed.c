@@ -18,5 +18,5 @@ void MotorSpeed_Calculation(void) {
         time = HAL_GetTick();
         Pulse = 0;
     }
-
 }
+

@@ -65,6 +65,16 @@ void Error_Handler(void);
 #define RF1_GPIO_Port GPIOB
 #define RF2_Pin GPIO_PIN_1
 #define RF2_GPIO_Port GPIOB
+#define OUT5_Pin GPIO_PIN_12
+#define OUT5_GPIO_Port GPIOB
+#define OUT4_Pin GPIO_PIN_15
+#define OUT4_GPIO_Port GPIOA
+#define OUT3_Pin GPIO_PIN_3
+#define OUT3_GPIO_Port GPIOB
+#define OUT2_Pin GPIO_PIN_4
+#define OUT2_GPIO_Port GPIOB
+#define OUT1_Pin GPIO_PIN_5
+#define OUT1_GPIO_Port GPIOB
 #define LB1_Pin GPIO_PIN_6
 #define LB1_GPIO_Port GPIOB
 #define LB2_Pin GPIO_PIN_7

@@ -57,21 +57,54 @@ void Car_SetWheelSpeed(int16_t lf, int16_t rf, int16_t lb, int16_t rb)
     Motor_SetSpeed(MOTOR_RB, Car_LimitSpeed(rb));
 }
 
+void Car_SetDiffSpeed(int16_t base_fwd, int16_t turn)
+{
+    /* 物理前进方向上的左右轮目标：turn > 0 时左轮快、右轮慢 -> 车头向右 */
+    int16_t left  = (int16_t)(base_fwd + turn);
+    int16_t right = (int16_t)(base_fwd - turn);
+
+    /* 整车极性（CAR_LONGITUDINAL_REVERSED）对左右轮乘同一个符号，不影响转向关系 */
+    int16_t sign = (CAR_LONGITUDINAL_REVERSED != 0) ? (int16_t)-1 : (int16_t)1;
+    left  = (int16_t)(left  * sign);
+    right = (int16_t)(right * sign);
+
+    /* 等比缩放：一侧超上限时整体缩小，避免“单轮限幅”把车突然拐出去 */
+    int16_t mag_l = (left  < 0) ? (int16_t)(-left)  : left;
+    int16_t mag_r = (right < 0) ? (int16_t)(-right) : right;
+    int16_t mag   = (mag_l > mag_r) ? mag_l : mag_r;
+
+    if (mag > MOTOR_SPEED_MAX)
+    {
+        left  = (int16_t)((int32_t)left  * MOTOR_SPEED_MAX / mag);
+        right = (int16_t)((int32_t)right * MOTOR_SPEED_MAX / mag);
+    }
+
+    Car_SetWheelSpeed(left, right, left, right);
+}
+
+/**
+  * @brief  直行时四个轮子应给的速度值（含方向标定）。
+  *         按实测：正速度让轮子往车尾转时，CAR_LONGITUDINAL_REVERSED = 1，这里取负。
+  */
+static int16_t Car_ForwardSpeed(void)
+{
+    return (CAR_LONGITUDINAL_REVERSED != 0) ? (int16_t)(-s_car_speed) : s_car_speed;
+}
+
 void Car_Forward(void)
 {
-    int16_t speed = s_car_speed;
+    int16_t speed = Car_ForwardSpeed();
 
-    /* 四轮同向正转 -> 整车沿车头方向直行 */
+    /* 四轮同向 -> 整车沿车头方向直行 */
     Car_SetWheelSpeed(speed, speed, speed, speed);
 }
 
 void Car_Backward(void)
 {
-    int16_t speed = s_car_speed;
+    int16_t speed = (int16_t)(-Car_ForwardSpeed());
 
-    /* 四轮同向反转 -> 整车倒退 */
-    Car_SetWheelSpeed((int16_t)(-speed), (int16_t)(-speed),
-                      (int16_t)(-speed), (int16_t)(-speed));
+    /* 四轮同向但与前进相反 -> 整车倒退 */
+    Car_SetWheelSpeed(speed, speed, speed, speed);
 }
 
 void Car_TurnLeft(void)

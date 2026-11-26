@@ -18,12 +18,14 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include "i2c.h"
 #include "tim.h"
 #include "usart.h"
 #include "gpio.h"
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "../../app/inc/app_line_tracking.h"
 #include "../../app/inc/app_motor.h"
 #include "../../bsp/inc/Bluetooth.h"
 #include "../../app/inc/motor_speed.h"
@@ -99,6 +101,8 @@ int main(void)
   MX_TIM3_Init();
   MX_TIM4_Init();
   MX_USART2_UART_Init();
+  MX_TIM2_Init();
+  MX_I2C2_Init();
   /* USER CODE BEGIN 2 */
   HAL_UART_Receive_IT(&huart2, receive_Data, 1);
   /* 底盘初始化：启动 TIM3 / TIM4 共 8 路 PWM，默认速度 CAR_SPEED_DEFAULT */
@@ -109,14 +113,9 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-    Car_Backward();
-    // HAL_Delay(10000);
-    // Car_TurnRight();
-    // HAL_Delay(2000);
-    MotorSpeed_Calculation();
     /* USER CODE END WHILE */
 
-    /* USER CODE BEGIN 3 */
+    /* USER CODE BE                        GIN 3 */
 #if (CAR_DEMO_MODE == 1)
     /* ---------- 单轮点动：同一时刻只有一个轮子转 ----------
      * 参数顺序是 (左前, 右前, 左后, 右后)，速度单位是百分比。
@@ -153,14 +152,9 @@ int main(void)
     Car_Stop();
     HAL_Delay(1000);
 #else
-    /* ---------- 正式逻辑写在这里，例如 ----------
-     * Car_SetSpeed(60);
-     * Car_Forward();
-     * HAL_Delay(2000);
-     * Car_TurnLeft();
-     * HAL_Delay(500);
-     * Car_Stop();
-     */
+    /* ---------- 正式逻辑：五路循迹 ---------- */
+    Track_line();      /* 读一次探头 -> 直行 / 左修正 / 右修正 / 保持上次动作 */
+    HAL_Delay(5);      /* 每 5ms 采样一次，避免临界位置高频抖动 */
 #endif
   }
   /* USER CODE END 3 */

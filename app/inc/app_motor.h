@@ -10,8 +10,8 @@
   *                LB(左后)        RB(右后)
   *
   *          运动定义：
-  *            前进     四个轮子同时正转
-  *            后退     四个轮子同时反转
+  *            前进     四个轮子同向转动，方向由 CAR_LONGITUDINAL_REVERSED 标定
+  *            后退     与前进相反
   *            左转     原地逆时针自转：左前/左后反转，右前/右后正转
   *            右转     原地顺时针自转：左前/左后正转，右前/右后反转
   *
@@ -32,8 +32,16 @@ extern "C" {
 /* ============================ 用户配置区 ============================ */
 
 /* 默认行驶速度（1 ~ 100，占空比百分比）
- * 第一次上电调试建议先用 30 ~ 40，确认方向正确后再提高。 */
-#define CAR_SPEED_DEFAULT   100
+ * 循迹调试阶段建议 40 ~ 50，跑稳了再往上加；100% 直冲时五路数字探头根本来不及修正。 */
+#define CAR_SPEED_DEFAULT   50
+
+/* 直行方向标定：
+ *   0 = Car_Forward() 用正速度（四个轮子正转 = 车头方向）
+ *   1 = Car_Forward() 用负速度（实测正转是往车尾走，需要整体反过来）
+ * 只影响“前进 / 后退”，不影响左转 / 右转。
+ * 注：如果反过来之后发现左右转也跟着反了，那说明是四个轮子的极性整体相反，
+ *     正确做法是把 bsp_motor.h 里 4 个 MOTOR_xx_INVERT 改成 1，并把这里改回 0。 */
+#define CAR_LONGITUDINAL_REVERSED   1
 
 /* =================================================================== */
 
@@ -55,12 +63,13 @@ void Car_SetSpeed(uint8_t percent);
 uint8_t Car_GetSpeed(void);
 
 /**
-  * @brief  前进：四个轮子同时正转。
+  * @brief  前进：四个轮子同向转动，车头方向。
+  * @note   具体用正速度还是负速度由 CAR_LONGITUDINAL_REVERSED 标定。
   */
 void Car_Forward(void);
 
 /**
-  * @brief  后退：四个轮子同时反转。
+  * @brief  后退：与前进相反。
   */
 void Car_Backward(void);
 
@@ -87,6 +96,16 @@ void Car_Stop(void);
   * @param  rb 右后轮速度 -100 ~ +100
   */
 void Car_SetWheelSpeed(int16_t lf, int16_t rf, int16_t lb, int16_t rb);
+
+/**
+  * @brief  差速行驶：以 base_fwd 的基速边走边转，供循迹 / PID 使用。
+  * @param  base_fwd 物理前进方向上的基速，单位 %（1 ~ 100，传正数即可）
+  * @param  turn     转向量（%）：> 0 向右转（左轮快、右轮慢），< 0 向左转
+  * @note   内部自动处理两件事：
+  *         1) CAR_LONGITUDINAL_REVERSED 造成的整体极性；
+  *         2) 左右轮超出 ±100 时等比缩放，保证不破坏转向比例。
+  */
+void Car_SetDiffSpeed(int16_t base_fwd, int16_t turn);
 
 #ifdef __cplusplus
 }
