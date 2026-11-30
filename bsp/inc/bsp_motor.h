@@ -35,11 +35,16 @@ extern "C" {
  * 把下面 4 个宏中对应的那个改成 1 即可（纯软件修正，不用重新接线）。
  *
  * ⚠️ 这四个宏必须保证“四个轮子方向一致”：全部 + 时车应该直着往前走。
- *    如果一个为 1、其余为 0，车一定走不直（会画弧），差速循迹也会歪。
- *    用 main.c 里的 CAR_DEMO_MODE = 1 单轮点动逐个确认。 */
-#define MOTOR_LF_INVERT   1     /* 左前轮 */
+ *    用 main.c 里的 CAR_DEMO_MODE = 1 单轮点动逐个确认。
+ *
+ * 当前标定（重新接线后实测）：这四个值已经补齐了“整体极性”，
+ * 使 bsp 层内部满足 **正速度 = 物理前进**，所以上层（差速循迹、麦轮解算）
+ * 不用再关心符号。
+ * ⚠️ 这四值和 app_motor.h 的 CAR_LONGITUDINAL_REVERSED 是相乘关系：
+ *    改了一边就必须检查另一边，否则会“翻两次”（前进变后退）或“翻零次”（左右转变反）。 */
+#define MOTOR_LF_INVERT   0     /* 左前轮 */
 #define MOTOR_RF_INVERT   0     /* 右前轮 */
-#define MOTOR_LB_INVERT   0     /* 左后轮 */
+#define MOTOR_LB_INVERT   1     /* 左后轮 */
 #define MOTOR_RB_INVERT   0     /* 右后轮 */
 
 /* 速度量纲：百分比占空比，正数正转、负数反转，范围 -100 ~ +100

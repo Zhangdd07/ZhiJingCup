@@ -115,7 +115,7 @@ int main(void)
   {
     /* USER CODE END WHILE */
 
-    /* USER CODE BE                        GIN 3 */
+    /* USER CODE BEGIN 3 */
 #if (CAR_DEMO_MODE == 1)
     /* ---------- 单轮点动：同一时刻只有一个轮子转 ----------
      * 参数顺序是 (左前, 右前, 左后, 右后)，速度单位是百分比。

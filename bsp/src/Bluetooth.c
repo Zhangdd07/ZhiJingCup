@@ -9,21 +9,50 @@
 
 uint8_t receive_Data[50];
 
-void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart) {
-    HAL_UART_Transmit_IT(&huart2, receive_Data, 1);
-    if (receive_Data[0] == 'F') {
-        Car_Forward();
-    }else if (receive_Data[0] == 'B') {
-        Car_Backward();
-    }else if (receive_Data[0] == 'R') {
-        Car_TurnRight();
-    }else if (receive_Data[0] == 'L') {
-        Car_TurnLeft();
-    }else if (receive_Data[0] == 'S') {
-        Car_Stop();
+/* 回显用的独立缓冲：
+ * 不能直接把 receive_Data 交给 HAL_UART_Transmit_IT，因为下一句就会把它
+ * 重新武装给接收，发送没完成前可能被新收到的字节覆盖。 */
+static uint8_t s_echo_byte;
+
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
+{
+    /* 这是全局回调，必须按串口分发：以后 OpenMV 走 USART1，不能混在一起处理。
+     * （不判断 Instance 的话，USART1 的字节会被当成蓝牙指令，而且 USART1
+     *   自己永远不会被重新武装。） */
+    if (huart->Instance != USART2)
+    {
+        return;
     }
-    HAL_UART_Receive_IT(&huart2, receive_Data, 1);
+
+    switch (receive_Data[0])
+    {
+        case 'F': Car_Forward();   break;
+        case 'B': Car_Backward();  break;
+        case 'R': Car_TurnRight(); break;
+        case 'L': Car_TurnLeft();  break;
+        case 'S': Car_Stop();      break;
+        default:                   break;
+    }
+
+    /* 原样回显一个字节，方便在串口助手里确认命令已被收到 */
+    s_echo_byte = receive_Data[0];
+    (void)HAL_UART_Transmit_IT(&huart2, &s_echo_byte, 1);
+
+    /* 重新武装接收（每次 1 字节） */
+    (void)HAL_UART_Receive_IT(&huart2, receive_Data, 1);
 }
+
+void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
+{
+    if (huart->Instance == USART2)
+    {
+        /* 溢出（ORE）等错误后必须重新开启接收，否则串口会“假死”：
+         * 现象是一开始能收，收几个字节后再也没反应。 */
+        __HAL_UART_CLEAR_OREFLAG(huart);
+        (void)HAL_UART_Receive_IT(&huart2, receive_Data, 1);
+    }
+}
+
 int _write(int file, char *ptr, int len)
 {
     (void)file;

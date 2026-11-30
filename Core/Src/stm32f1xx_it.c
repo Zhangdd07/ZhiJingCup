@@ -22,6 +22,7 @@
 #include "stm32f1xx_it.h"
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "usart.h"      /* huart2：USART2 中断里要用 */
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -227,5 +228,16 @@ void EXTI15_10_IRQHandler(void)
 }
 
 /* USER CODE BEGIN 1 */
+
+/**
+  * @brief  USART2 全局中断（蓝牙 / USB-TTL 串口的收发都靠它）。
+  * @note   ⚠️ 这个函数本应由 CubeMX 生成。以后如果在 CubeMX 的 NVIC 里
+  *         勾选了 “USART2 global interrupt” 并重新生成代码，CubeMX 会自己
+  *         产生同名函数，届时请把下面这一段删掉，否则会“函数重定义”报错。
+  */
+void USART2_IRQHandler(void)
+{
+  HAL_UART_IRQHandler(&huart2);
+}
 
 /* USER CODE END 1 */

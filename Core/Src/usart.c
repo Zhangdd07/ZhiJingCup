@@ -84,7 +84,12 @@ void HAL_UART_MspInit(UART_HandleTypeDef* uartHandle)
     HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
 
   /* USER CODE BEGIN USART2_MspInit 1 */
-
+    /* ⚠️ 必须使能 USART2 全局中断：
+     * HAL_UART_Receive_IT() 只打开外设内部的 RXNEIE 位，NVIC 这一路如果没使能，
+     * 中断永远进不了 CPU，HAL_UART_RxCpltCallback() 也就永远不会被调用
+     * —— 表现就是“串口发什么都没反应”。 */
+    HAL_NVIC_SetPriority(USART2_IRQn, 1, 0);
+    HAL_NVIC_EnableIRQ(USART2_IRQn);
   /* USER CODE END USART2_MspInit 1 */
   }
 }
