@@ -161,9 +161,3 @@ void Motor_StopAll(void)
     }
 }
 
-void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin) {
-    if (GPIO_Pin == GPIO_PIN_11) {
-        if (HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_12) == GPIO_PIN_SET) Pulse++;
-        else Pulse--;
-    }
-}

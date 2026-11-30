@@ -16,9 +16,7 @@ static uint8_t s_echo_byte;
 
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
 {
-    /* 这是全局回调，必须按串口分发：以后 OpenMV 走 USART1，不能混在一起处理。
-     * （不判断 Instance 的话，USART1 的字节会被当成蓝牙指令，而且 USART1
-     *   自己永远不会被重新武装。） */
+
     if (huart->Instance != USART2)
     {
         return;
