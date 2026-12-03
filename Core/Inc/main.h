@@ -57,6 +57,8 @@ void Error_Handler(void);
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/
+#define PLATE_Pin GPIO_PIN_0
+#define PLATE_GPIO_Port GPIOA
 #define LF1_Pin GPIO_PIN_6
 #define LF1_GPIO_Port GPIOA
 #define LF2_Pin GPIO_PIN_7

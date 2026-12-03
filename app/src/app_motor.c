@@ -7,6 +7,9 @@
 
 #include "../inc/app_motor.h"
 #include "../../bsp/inc/bsp_motor.h"
+#include "../inc/motor_speed.h"        // total_distance, MotorSpeed_UpdateAll
+#include "../../bsp/inc/Serial.h"       // VisionFrame, Vision_GetLatest
+#include "../../Core/Inc/main.h"        // HAL_GetTick()
 
 /* 当前默认行驶速度（1 ~ 100）。左转/右转用同一个值，保证转弯和直行速度一致 */
 static int16_t s_car_speed = CAR_SPEED_DEFAULT;
@@ -128,4 +131,70 @@ void Car_TurnRight(void)
 void Car_Stop(void)
 {
     Motor_StopAll();
+}
+/* ==================== 里程与定距 ==================== */
+
+float Car_GetMileage(void)
+{
+    return (total_distance[0] + total_distance[1]
+          + total_distance[2] + total_distance[3]) / 4.0f;
+}
+
+uint8_t Car_GoDistance(float mm, uint8_t speed)
+{
+    float start  = Car_GetMileage();
+    float target = mm / 1000.0f;          // 毫米换成米
+    uint32_t t0  = HAL_GetTick();
+
+    Car_SetDiffSpeed((int16_t)speed, 0);  // 直行
+
+    while ((Car_GetMileage() - start) < target) {
+        MotorSpeed_UpdateAll();           // 边走边更新里程
+        if (HAL_GetTick() - t0 > 5000) {  // 5秒还没走到就放弃
+            Car_Stop();
+            return 0;
+        }
+        HAL_Delay(1);
+    }
+
+    Car_Stop();
+    return 1;
+}
+
+/* ==================== 横移与视觉对位 ==================== */
+
+void Car_Strafe(int16_t v)                // v > 0 向右
+{
+    Car_SetWheelSpeed((int16_t)(-v), v, v, (int16_t)(-v));
+}
+
+uint8_t Vision_Align(int8_t tol_mm, uint16_t timeout_ms)
+{
+    uint32_t t0 = HAL_GetTick();
+
+    while (HAL_GetTick() - t0 < timeout_ms) {
+        VISIONFRAME *f = Vision_GetLatest();
+
+        if (f == 0) {  // 目标丢了
+            Car_Stop();
+            return 0;
+        }
+
+        int8_t off = f->offset_mm;
+
+        if (off > -tol_mm && off < tol_mm) {   // 已经在中间
+            Car_Stop();
+            return 1;
+        }
+
+        if (off > 0) Car_Strafe(30);           // 目标在右 -> 往右移
+        else         Car_Strafe(-30);
+
+        HAL_Delay(60);                         // 走一小步
+        Car_Stop();
+        HAL_Delay(50);                         // 停稳，等视觉刷新
+    }
+
+    Car_Stop();
+    return 0;
 }

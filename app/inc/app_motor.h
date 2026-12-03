@@ -108,6 +108,33 @@ void Car_SetWheelSpeed(int16_t lf, int16_t rf, int16_t lb, int16_t rb);
   */
 void Car_SetDiffSpeed(int16_t base_fwd, int16_t turn);
 
+/**
+  * @brief  四个轮子的平均累计里程（米）。用于定距行驶。
+  */
+float Car_GetMileage(void);
+
+/**
+  * @brief  定距直行。
+  * @param  mm     要走多少毫米
+  * @param  speed  速度百分比 1~100
+  * @retval 1 走到位  0 超时失败
+  */
+uint8_t Car_GoDistance(float mm, uint8_t speed);
+
+/**
+  * @brief  横移（麦轮专用）。
+  * @param  v  > 0 向右移，< 0 向左移
+  */
+void Car_Strafe(int16_t v);
+
+/**
+  * @brief  视觉引导的横向对准：横移到目标落进车体中线。
+  * @param  tol_mm      允许误差（mm），建议 5~10
+  * @param  timeout_ms  超时（ms）
+  * @retval 1 对准  0 失败
+  */
+uint8_t Vision_Align(int8_t tol_mm, uint16_t timeout_ms);
+
 #ifdef __cplusplus
 }
 #endif

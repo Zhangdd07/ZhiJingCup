@@ -37,14 +37,18 @@ add_executable(${CMAKE_PROJECT_NAME}
         bsp/inc/bsp_motor.h
         app/src/app_motor.c
         app/inc/app_motor.h
-        bsp/src/Bluetooth.c
-        bsp/inc/Bluetooth.h
+        "bsp/src/#Bluetooth.c"
+        "bsp/inc/#Bluetooth.h"
         app/src/motor_speed.c
         app/inc/motor_speed.h
         bsp/src/bsp_line_tracking.c
         bsp/inc/bsp_line_tracking.h
         app/src/app_line_tracking.c
-        app/inc/app_line_tracking.h)
+        app/inc/app_line_tracking.h
+        bsp/src/Serial.c
+        bsp/inc/Serial.h
+        bsp/src/plate.c
+        bsp/inc/plate.h)
 
 # Add STM32CubeMX generated sources
 add_subdirectory(cmake/stm32cubemx)

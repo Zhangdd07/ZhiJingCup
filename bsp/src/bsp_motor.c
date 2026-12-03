@@ -7,7 +7,7 @@
 
 #include "../inc/bsp_motor.h"
 #include "../../Core/Inc/tim.h"
-int32_t Pulse = 0;
+
 
 /* 每个轮子的硬件资源：一个定时器的两路 PWM 分别接到 L298N 的 IN1 / IN2 */
 typedef struct

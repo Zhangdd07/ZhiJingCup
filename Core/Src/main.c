@@ -18,6 +18,7 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include "dma.h"
 #include "i2c.h"
 #include "tim.h"
 #include "usart.h"
@@ -27,8 +28,9 @@
 /* USER CODE BEGIN Includes */
 #include "../../app/inc/app_line_tracking.h"
 #include "../../app/inc/app_motor.h"
-#include "../../bsp/inc/Bluetooth.h"
 #include "../../app/inc/motor_speed.h"
+#include "../../bsp/inc/Serial.h"
+#include "../../bsp/inc/plate.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -43,8 +45,9 @@
  *   1 = 单轮点动标定：依次单独驱动 左前 -> 右前 -> 左后 -> 右后，各 1 秒。
  *       用来确认“哪个通道驱动哪个轮子”以及“正转是不是车头方向”；
  *   2 = 四动作自检：前进 -> 后退 -> 左转 -> 右转 -> 停车，各 1 秒。
+ *   3 = 转盘自检：1号位 -> 2号位 -> 3号位，各停 1.5 秒。
  * 接线还没确认过时请用 1，标定完再改成 2 检查整车动作。 */
-#define CAR_DEMO_MODE   0
+#define CAR_DEMO_MODE   3
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -98,15 +101,19 @@ int main(void)
 
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
+  MX_DMA_Init();
   MX_TIM3_Init();
   MX_TIM4_Init();
   MX_USART2_UART_Init();
   MX_TIM2_Init();
   MX_I2C2_Init();
+  MX_USART1_UART_Init();
   /* USER CODE BEGIN 2 */
-  HAL_UART_Receive_IT(&huart2, receive_Data, 1);
+  HAL_UART_Receive_DMA(&huart2, receiveData, 10);
   /* 底盘初始化：启动 TIM3 / TIM4 共 8 路 PWM，默认速度 CAR_SPEED_DEFAULT */
   Car_Init();
+  /* 物料盘初始化：启动 TIM2_CH1 的 50Hz PWM，并打开串口1接收 */
+  plateInit();
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -151,10 +158,34 @@ int main(void)
     HAL_Delay(1000);
     Car_Stop();
     HAL_Delay(1000);
+#elif (CAR_DEMO_MODE == 3)
+    /* ---------- 转盘自检：1号位 -> 2号位 -> 3号位 ---------- */
+    TurnPlate(1);
+    HAL_Delay(1500);
+    TurnPlate(2);
+    HAL_Delay(1500);
+    TurnPlate(3);
+    HAL_Delay(1500);
+
+#elif (CAR_DEMO_MODE == 4)
+    /* ---------- 定距测试：走 500mm，停 1 秒，循环 ---------- */
+    MotorSpeed_UpdateAll();
+    Car_GoDistance(500, 40);
+    HAL_Delay(1000);
+
+#elif (CAR_DEMO_MODE == 5)
+    /* ---------- 视觉对位测试：横移对准目标中线 ---------- */
+    MotorSpeed_UpdateAll();
+    if (Vision_Align(5, 3000) == 1) {
+      HAL_Delay(300);          // 对准了停一下，方便观察
+    }
+    HAL_Delay(300);
+
 #else
     /* ---------- 正式逻辑：五路循迹 ---------- */
-    Track_line();      /* 读一次探头 -> 直行 / 左修正 / 右修正 / 保持上次动作 */
-    HAL_Delay(5);      /* 每 5ms 采样一次，避免临界位置高频抖动 */
+    MotorSpeed_UpdateAll();      // ← 之前漏了的这一行，一起补上
+    Track_line();
+    HAL_Delay(5);
 #endif
   }
   /* USER CODE END 3 */

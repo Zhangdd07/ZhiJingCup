@@ -7,11 +7,11 @@
 
 #include "stm32f1xx_hal_uart.h"
 
-extern uint8_t receive_Data[50];
-
-int _write(int file, char *ptr, int len);
-
-
-void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart);
+// extern uint8_t receive_Data[50];
+//
+// int _write(int file, char *ptr, int len);
+//
+//
+// void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart);
 
 #endif //COMPETATION_BLUETOOTH_H
