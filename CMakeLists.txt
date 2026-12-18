@@ -35,20 +35,32 @@ enable_language(C ASM)
 add_executable(${CMAKE_PROJECT_NAME}
         bsp/src/bsp_motor.c
         bsp/inc/bsp_motor.h
-        app/src/app_motor.c
-        app/inc/app_motor.h
-        "bsp/src/#Bluetooth.c"
-        "bsp/inc/#Bluetooth.h"
-        app/src/motor_speed.c
-        app/inc/motor_speed.h
         bsp/src/bsp_line_tracking.c
         bsp/inc/bsp_line_tracking.h
+        bsp/src/bsp_encoder.c
+        bsp/inc/bsp_encoder.h
+        bsp/src/bsp_vision.c
+        bsp/inc/bsp_vision.h
+        bsp/src/bsp_plate.c
+        bsp/inc/bsp_plate.h
+        "bsp/src/#Bluetooth.c"
+        "bsp/inc/#Bluetooth.h"
+        app/src/app_motor.c
+        app/inc/app_motor.h
+        app/src/app_mileage.c
+        app/inc/app_mileage.h
+        app/src/app_align.c
+        app/inc/app_align.h
         app/src/app_line_tracking.c
         app/inc/app_line_tracking.h
-        bsp/src/Serial.c
-        bsp/inc/Serial.h
-        bsp/src/plate.c
-        bsp/inc/plate.h)
+        app/src/app_grab.c
+        app/inc/app_grab.h
+        app/src/app_place.c
+        app/inc/app_place.h
+        app/src/app_avoid.c
+        app/inc/app_avoid.h
+        app/src/app_race.c
+        app/inc/app_race.h)
 
 # Add STM32CubeMX generated sources
 add_subdirectory(cmake/stm32cubemx)

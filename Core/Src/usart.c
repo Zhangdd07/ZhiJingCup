@@ -85,7 +85,9 @@ void MX_USART2_UART_Init(void)
     Error_Handler();
   }
   /* USER CODE BEGIN USART2_Init 2 */
-
+  /* 用蓝牙(9600)模拟视觉时，把下面两行取消注释；测完再注释回去 */
+  // huart2.Init.BaudRate = 9600;
+  // HAL_UART_Init(&huart2);
   /* USER CODE END USART2_Init 2 */
 
 }

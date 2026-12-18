@@ -28,9 +28,15 @@
 /* USER CODE BEGIN Includes */
 #include "../../app/inc/app_line_tracking.h"
 #include "../../app/inc/app_motor.h"
-#include "../../app/inc/motor_speed.h"
-#include "../../bsp/inc/Serial.h"
-#include "../../bsp/inc/plate.h"
+#include "../../app/inc/app_mileage.h"
+#include "../../app/inc/app_grab.h"
+#include "../../app/inc/app_place.h"
+#include "../../app/inc/app_avoid.h"
+#include "../../app/inc/app_align.h"
+#include "../../app/inc/app_race.h"
+#include "../../bsp/inc/bsp_encoder.h"
+#include "../../bsp/inc/bsp_vision.h"
+#include "../../bsp/inc/bsp_plate.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -41,13 +47,22 @@
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
 /* 底盘调试模式：
- *   0 = 关闭，只跑你自己的正式逻辑；
- *   1 = 单轮点动标定：依次单独驱动 左前 -> 右前 -> 左后 -> 右后，各 1 秒。
- *       用来确认“哪个通道驱动哪个轮子”以及“正转是不是车头方向”；
- *   2 = 四动作自检：前进 -> 后退 -> 左转 -> 右转 -> 停车，各 1 秒。
- *   3 = 转盘自检：1号位 -> 2号位 -> 3号位，各停 1.5 秒。
- * 接线还没确认过时请用 1，标定完再改成 2 检查整车动作。 */
-#define CAR_DEMO_MODE   3
+ *   0 = 正式逻辑（循迹）
+ *   1 = 单轮点动标定
+ *   2 = 四动作自检
+ *   3 = 转盘自检
+ *   4 = 定距测试（走 500mm）
+ *   5 = 视觉对位测试
+ *   6 = 机械臂握手测试（发 0xAA 等 0x67）
+ *   7 = B区抓取流程
+ *   8 = C区放置流程
+ *   9 = A区绕行
+ *  10 = 单轮正反转测试（每个轮子正转1秒、反转1秒）
+ *  11 = B区抓取 + C区放置 连跑
+ *  12 = 视觉坐标标定（车不动，只看 visionFrame）
+ */
+#define CAR_DEMO_MODE  0
+
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -176,15 +191,77 @@ int main(void)
 #elif (CAR_DEMO_MODE == 5)
     /* ---------- 视觉对位测试：横移对准目标中线 ---------- */
     MotorSpeed_UpdateAll();
-    if (Vision_Align(5, 3000) == 1) {
+    if (Vision_Align(6, 8000) == 1) {
       HAL_Delay(300);          // 对准了停一下，方便观察
     }
     HAL_Delay(300);
 
+#elif (CAR_DEMO_MODE == 6)
+    /* ---------- 机械臂握手测试：发 0xAA 等 0x67 ---------- */
+    TurnPlate(1);
+    HAL_Delay(600);
+    Plate_SendGrabReady();              // 发 0xAA
+    Plate_WaitDone(ARM_TIMEOUT_MS);     // 机械臂一次 35 秒，等 40 秒
+    HAL_Delay(500);
+
+    TurnPlate(2);
+    HAL_Delay(600);
+    Plate_SendGrabReady();
+    Plate_WaitDone(ARM_TIMEOUT_MS);
+    HAL_Delay(1000);
+
+#elif (CAR_DEMO_MODE == 7)
+    /* ---------- B区抓取流程测试：对准 -> 转盘 -> 抓，共 3 次 ---------- */
+    if (Task_GrabB() == 0) {
+        Car_Stop();                 // 失败了先停下，方便看
+    }
+    HAL_Delay(1000);
+
+#elif (CAR_DEMO_MODE == 8)
+    /* ---------- C区放置流程测试：对准圆环 -> 转盘 -> 放，共 3 次 ---------- */
+    if (Task_PlaceC() == 0) {
+        Car_Stop();
+    }
+    HAL_Delay(1000);
+
+#elif (CAR_DEMO_MODE == 9)
+    /* ---------- A区绕行测试：看到一个方块就绕过去 ---------- */
+    if (Task_AvoidA() == 0) {
+        Car_Stop();
+    }
+    HAL_Delay(500);
+
+#elif (CAR_DEMO_MODE == 10)
+    /* ---------- 单轮正反转：每个轮子先正转1秒，再反转1秒 ---------- */
+    Car_SetWheelSpeed( 40,  0,  0,  0); HAL_Delay(1000);
+    Car_SetWheelSpeed(-40,  0,  0,  0); HAL_Delay(1000); Car_Stop(); HAL_Delay(500);
+
+    Car_SetWheelSpeed(  0, 40,  0,  0); HAL_Delay(1000);
+    Car_SetWheelSpeed(  0,-40,  0,  0); HAL_Delay(1000); Car_Stop(); HAL_Delay(500);
+
+    Car_SetWheelSpeed(  0,  0, 40,  0); HAL_Delay(1000);
+    Car_SetWheelSpeed(  0,  0,-40,  0); HAL_Delay(1000); Car_Stop(); HAL_Delay(500);
+
+    Car_SetWheelSpeed(  0,  0,  0, 40); HAL_Delay(1000);
+    Car_SetWheelSpeed(  0,  0,  0,-40); HAL_Delay(1000); Car_Stop(); HAL_Delay(1000);
+
+#elif (CAR_DEMO_MODE == 11)
+    /* ---------- B区抓取 + C区放置 连跑 ---------- */
+    if (Task_GrabB() == 1) {            // 三个都抓完
+        Task_PlaceC();                  // 接着放三个
+    }
+    HAL_Delay(1000);
+
+#elif (CAR_DEMO_MODE == 12)
+    /* ---------- 视觉坐标标定：车完全不动，只看 visionFrame ---------- */
+    MotorSpeed_UpdateAll();
+    Car_Stop();
+    HAL_Delay(10);
+
 #else
-    /* ---------- 正式逻辑：五路循迹 ---------- */
-    MotorSpeed_UpdateAll();      // ← 之前漏了的这一行，一起补上
-    Track_line();
+    /* ---------- 正式逻辑：比赛主流程 ---------- */
+    /* 扫码 -> 循迹 -> B区抓取 -> 循迹 -> C区放置 -> 停 */
+    Race_Run();
     HAL_Delay(5);
 #endif
   }
