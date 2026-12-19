@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>工程代码地图 — 按比赛流程</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+    margin: 0; padding: 28px 40px 80px; color: #1f2328; background: #ffffff;
+    line-height: 1.65; max-width: 1200px; margin-left: auto; margin-right: auto;
+  }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  .sub { color: #666; margin: 0 0 18px; font-size: 14px; }
+  h2 {
+    font-size: 20px; margin: 44px 0 14px; padding: 4px 0 4px 12px;
+    border-left: 5px solid #2c6fb5; background: #f5f9ff;
+  }
+  h3 { font-size: 16px; margin: 22px 0 8px; }
+  code { font-family: Consolas, "Courier New", monospace; font-size: 13px; }
+  p { margin: 8px 0; }
+
+  .legend { display: flex; gap: 10px; flex-wrap: wrap; margin: 16px 0 8px; font-size: 13px; }
+  .box {
+    display: inline-block; padding: 4px 10px; border-radius: 7px;
+    border: 1.5px solid #999; background: #f6f8fa;
+    font-family: Consolas, "Courier New", monospace; font-size: 13px; white-space: nowrap;
+  }
+  .main { background: #eeeeee; border-color: #777; }
+  .app  { background: #fff3e0; border-color: #e5891a; }
+  .bsp  { background: #e8f1fb; border-color: #2c6fb5; }
+  .var  { background: #e9f7ec; border-color: #2e7d32; color: #1b5e20; }
+  .hw   { background: #f3e8ff; border-color: #7b3fb5; }
+
+  .chain { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 10px 0; }
+  .arrow { color: #888; font-weight: 700; font-size: 16px; }
+  .note { color: #666; font-size: 13px; }
+
+  pre.diagram {
+    background: #f8fafc; border: 1px solid #d8e0e8; border-radius: 8px;
+    padding: 14px 16px; font-family: Consolas, "Courier New", monospace;
+    font-size: 13px; line-height: 1.55; overflow-x: auto; margin: 10px 0;
+  }
+
+  table { border-collapse: collapse; width: 100%; margin: 10px 0 18px; font-size: 13.5px; }
+  th, td { border: 1px solid #c9d3dd; padding: 6px 9px; text-align: left; vertical-align: top; }
+  th { background: #eef3f8; font-weight: 600; white-space: nowrap; }
+  td code { white-space: nowrap; }
+  tr:nth-child(even) td { background: #fafcfe; }
+
+  .tag { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 12px; }
+  .t-app { background: #fff1dc; color: #a35b00; }
+  .t-bsp { background: #e3effb; color: #1a5a9e; }
+  .t-main { background: #e8e8e8; color: #444; }
+
+  .mind ul { list-style: none; padding-left: 22px; margin: 4px 0; }
+  .mind li { position: relative; padding: 2px 0; font-size: 14px; }
+  .mind li::before {
+    content: ""; position: absolute; left: -14px; top: 0; bottom: 0;
+    border-left: 1px solid #b8c4d0;
+  }
+  .mind li::after {
+    content: ""; position: absolute; left: -14px; top: 12px; width: 10px;
+    border-top: 1px solid #b8c4d0;
+  }
+  .mind > ul { padding-left: 18px; }
+  .mind li:last-child::before { bottom: 50%; }
+
+  .boxed { border: 1px solid #d5dde5; border-radius: 10px; padding: 14px 18px; margin: 12px 0; background: #fcfdfe; }
+  .warn { border-left: 4px solid #d9534f; background: #fff5f5; padding: 8px 12px; margin: 10px 0; }
+  .tip  { border-left: 4px solid #2e7d32; background: #f2faf3; padding: 8px 12px; margin: 10px 0; }
+</style>
+</head>
+<body>
+
+<h1>工程代码地图</h1>
+<p class="sub">按比赛流程组织 · 对应：<code>Core/Src/main.c</code> / <code>app/</code> / <code>bsp/</code> · 文中参数为写这份图时的当前值，以你文件为准</p>
+
+<div class="legend">
+  <span class="box main">main.c</span>
+  <span class="box app">app 层（业务）</span>
+  <span class="box bsp">bsp 层（硬件）</span>
+  <span class="box var">变量 / 数据</span>
+  <span class="box hw">硬件外设</span>
+</div>
+
+<h2>0. 先看懂一句话</h2>
+<div class="boxed">
+  <p><b>主循环只做一件事：<code>Race_Run()</code>。</b></p>
+  <p>它是个状态机，按 6 个状态往下走：等扫码 → 循迹找物料 → 抓取 → 循迹找圆环 → 放置 → 继续循迹。
+     每个状态里再去调下面的具体函数（循迹、对位、转盘、机械臂握手）。</p>
+  <p class="note">所以读代码的顺序是：main → app_race → 各个 app_* → 最后才是 bsp_*。</p>
+</div>
+
+<pre class="diagram">
+main()  ── 初始化 ──►  while(1) { Race_Run(); HAL_Delay(5); }
+                          │
+                          ▼
+              app_race.c 的状态机（6 个状态）
+                   │ 调用
+   ┌───────────────┼────────────────┬─────────────────┬──────────────┐
+   ▼               ▼                ▼                 ▼              ▼
+app_line_tracking  app_grab      app_place        app_align     app_mileage
+ Track_line        Task_GrabB    Task_PlaceC      Vision_Align  Car_GoDistance
+   │               │                │                 │              │
+   ▼               ▼                ▼                 ▼              ▼
+app_motor (Car_*) / bsp_plate / bsp_vision / bsp_encoder / bsp_line_tracking
+                   │
+                   ▼
+              bsp_motor → TIM PWM → 四个轮子
+</pre>
+
+<h2>1. 上电初始化（main.c）</h2>
+<pre class="diagram">
+HAL_Init()  →  SystemClock_Config()
+   │
+   ├─ MX_GPIO_Init()      ← 五路探头 等引脚
+   ├─ MX_DMA_Init()       ← 视觉串口 DMA
+   ├─ MX_TIM3_Init()      ← 左前/右前 轮 PWM（10kHz）
+   ├─ MX_TIM4_Init()      ← 左后/右后 轮 PWM（10kHz）
+   ├─ MX_USART2_UART_Init()  ← 视觉（PA2/PA3，115200）
+   ├─ MX_TIM2_Init()      ← 转盘舵机 PWM（50Hz）
+   ├─ MX_I2C2_Init()      ← 屏幕
+   ├─ MX_USART1_UART_Init()  ← 机械臂（PA9/PA10，115200）
+   │
+   ├─ HAL_UART_Receive_DMA(&huart2, receiveData, 10)   ← 开始等视觉第一帧
+   ├─ Car_Init()   →  Motor_Init() → 8 路 PWM 启动 + Motor_StopAll()
+   └─ plateInit()  →  TIM2_CH1 PWM 启动、转到 plate[0]、开串口1 接收
+                      │
+                      ▼
+               while(1) { Race_Run(); HAL_Delay(5); }
+</pre>
+<p class="note">调试用的那些 <code>CAR_DEMO_MODE == 1..12</code> 分支在 <code>main.c</code> 的 while(1) 里，比赛时是 <code>CAR_DEMO_MODE = 0</code>，走 <code>#else</code> 的 <code>Race_Run()</code>。</p>
+
+<h2>2. 比赛主流程（app_race.c · Race_Run）</h2>
+<div class="chain">
+  <span class="box app">0 RACE_QR</span><span class="arrow">→</span>
+  <span class="box app">1 RACE_TRACK_B</span><span class="arrow">→</span>
+  <span class="box app">2 RACE_GRAB</span><span class="arrow">→</span>
+  <span class="box app">3 RACE_TRACK_C</span><span class="arrow">→</span>
+  <span class="box app">4 RACE_PLACE</span><span class="arrow">→</span>
+  <span class="box app">5 RACE_DONE</span>
+</div>
+
+<table>
+  <tr><th>状态</th><th>做什么</th><th>调用的函数</th><th>何时切到下一个</th></tr>
+  <tr>
+    <td><b>RACE_QR</b><br><span class="note">等扫码</span></td>
+    <td>原地停车，等扫码结果</td>
+    <td><code>Car_Stop()</code><br>读 <code>orderReady</code></td>
+    <td><code>orderReady == 1</code>（收到 0x01 帧）→ RACE_TRACK_B<br><span class="note">调试可把 RACE_NEED_QR 改 0 跳过</span></td>
+  </tr>
+  <tr>
+    <td><b>RACE_TRACK_B</b><br><span class="note">循迹找物料</span></td>
+    <td>循迹；视觉一报 0x02 就停车</td>
+    <td><code>MotorSpeed_UpdateAll()</code><br><code>Track_line()</code><br><code>Vision_GetLatest()</code></td>
+    <td><code>f != 0 &amp;&amp; f-&gt;type == 0x02</code> → Car_Stop + 等 200ms → RACE_GRAB</td>
+  </tr>
+  <tr>
+    <td><b>RACE_GRAB</b><br><span class="note">抓取</span></td>
+    <td>调用 B 区抓取流程</td>
+    <td><code>Task_GrabB()</code></td>
+    <td>返回 1（抓完/放弃）→ RACE_TRACK_C<br>返回 0 累计 2 次 → RACE_TRACK_C（s_fail）</td>
+  </tr>
+  <tr>
+    <td><b>RACE_TRACK_C</b><br><span class="note">循迹找圆环</span></td>
+    <td>循迹；视觉一报 0x03 就停车</td>
+    <td><code>MotorSpeed_UpdateAll()</code><br><code>Track_line()</code></td>
+    <td><code>f-&gt;type == 0x03</code> → Car_Stop + 等 200ms → RACE_PLACE</td>
+  </tr>
+  <tr>
+    <td><b>RACE_PLACE</b><br><span class="note">放置</span></td>
+    <td>调用 C 区放置流程</td>
+    <td><code>Task_PlaceC()</code></td>
+    <td>返回 1 → RACE_DONE<br>返回 0 累计 2 次 → RACE_DONE</td>
+  </tr>
+  <tr>
+    <td><b>RACE_DONE</b><br><span class="note">继续循迹</span></td>
+    <td>放完后继续循迹（跑到线尽头自动停）</td>
+    <td><code>MotorSpeed_UpdateAll()</code><br><code>Track_line()</code></td>
+    <td>不再切换</td>
+  </tr>
+</table>
+
+<p class="note">相关静态变量：<code>s_state</code>（当前状态）、<code>s_fail</code>（本段连续失败次数）；<code>Race_Reset()</code> 把两者清回初始。</p>
+
+<h2>3. 循迹（app_line_tracking.c · Track_line）</h2>
+<div class="chain">
+  <span class="box bsp">Read_Tracking()</span><span class="arrow">→</span>
+  <span class="box var">val（5 位）</span><span class="arrow">→</span>
+  <span class="box app">Track_line() 分支</span><span class="arrow">→</span>
+  <span class="box app">Car_SetDiffSpeed()</span><span class="arrow">→</span>
+  <span class="box app">Car_SetWheelSpeed()</span><span class="arrow">→</span>
+  <span class="box bsp">Motor_SetSpeed()</span><span class="arrow">→</span>
+  <span class="box hw">TIM3/TIM4 PWM</span>
+</div>
+
+<table>
+  <tr><th>val（bit4..bit0）</th><th>含义</th><th>Track_line 的动作</th></tr>
+  <tr><td><code>00100</code></td><td>中间压线</td><td>直行 <code>Car_SetDiffSpeed(TRACK_SPEED, 0)</code></td></tr>
+  <tr><td><code>00110 / 00010 / 00001</code></td><td>线偏左</td><td>左修 <code>Car_SetDiffSpeed(TRACK_SPEED, -TRACK_TURN)</code></td></tr>
+  <tr><td><code>01100 / 01000 / 10000</code></td><td>线偏右</td><td>右修 <code>Car_SetDiffSpeed(TRACK_SPEED, +TRACK_TURN)</code></td></tr>
+  <tr><td><code>00111</code></td><td>左边三路全黑</td><td>进入直角状态，<code>turnDir = -1</code>（左转）</td></tr>
+  <tr><td><code>11100</code></td><td>右边三路全黑</td><td>进入直角状态，<code>turnDir = +1</code>（右转）</td></tr>
+  <tr><td><code>00000</code></td><td>全白（丢线）</td><td>低速找线 <code>Car_SetDiffSpeed(SEARCH_SPEED, 0)</code>，超过 <code>LOST_STOP_MS</code> 停车</td></tr>
+</table>
+
+<h3>直角状态（turning == 1）</h3>
+<pre class="diagram">
+刚触发：先直行 CROSS_MS（200ms）越过拐角
+   ↓
+原地转：Car_SetDiffSpeed(0, turnDir * TURN_POWER)
+   ↓
+中间压线（val 的 bit2 为 1）→ 转正，退出直角状态
+或 转太久（> CROSS_MS + TURN_MAX_MS）→ 停车退出
+</pre>
+
+<p class="note">参数：<code>TRACK_SPEED 60</code>、<code>TRACK_TURN 35</code>、<code>SEARCH_SPEED 45</code>、<code>LOST_STOP_MS 2000</code>、<code>CROSS_MS 200</code>、<code>TURN_POWER 60</code>、<code>TURN_MAX_MS 2500</code>。<br>状态变量（static，只有 Track_line 用）：<code>lostTick</code>、<code>turning</code>、<code>turnTick</code>、<code>turnEndTick</code>、<code>turnDir</code>。</p>
+
+<h2>4. B 区抓取（app_grab.c · Task_GrabB）</h2>
+<pre class="diagram">
+Task_GrabB()
+ │
+ ├─ i 是 static（1..3，记住抓到第几个了）
+ ├─ orderReady == 0 ?  →  return 0
+ ├─ color = grabOrder[i-1]          （第 i 个要抓的颜色）
+ │
+ ├─ 【对位循环】最多 45 秒 / 前 100mm / 后 200mm
+ │     ┌──────────────────────────────────────────────┐
+ │     │ Vision_AlignTo(0x02, color, 6, 3000) == 1 ?  │── 是 ──► 跳出循环（对准成功）
+ │     │ 否                                            │
+ │     │ 超过 45 秒 → 跳出                             │
+ │     │ moved_fwd  < 100 : Car_GoDistance(+20, 40)    │
+ │     │ moved_back < 200 : Car_GoDistance(-20, 40)    │
+ │     │ 都满了 → 跳出                                │
+ │     │ HAL_Delay(200)，回到循环头                     │
+ │     └──────────────────────────────────────────────┘
+ │
+ ├─ 没对准（ok == 0）→ i = 1; return 1   （B 区到此为止，去 C 区）
+ │
+ ├─ TurnPlate(i)            （转盘转到第 i 槽）
+ ├─ HAL_Delay(600)          （等舵机到位）
+ ├─ Plate_SendGrabReady()   （串口1 发 0xAA）
+ ├─ Plate_WaitDone(40000) != 0x67 ?  →  return 0（可重试）
+ │
+ └─ 三个都完成 → i = 1; return 1
+</pre>
+
+<table>
+  <tr><th>宏</th><th>值</th><th>含义</th></tr>
+  <tr><td><code>GRAB_NEED_ALIGN</code></td><td>1</td><td>1 = 先用视觉对准；0 = 直接转盘抓</td></tr>
+  <tr><td><code>GRAB_ALIGN_MS</code></td><td>3000</td><td>每次对位最多等多久</td></tr>
+  <tr><td><code>GRAB_STEP_MM</code></td><td>20</td><td>每次挪多少毫米</td></tr>
+  <tr><td><code>GRAB_FWD_MAX</code></td><td>100</td><td>向前最多 10cm</td></tr>
+  <tr><td><code>GRAB_BACK_MAX</code></td><td>200</td><td>向后最多 20cm</td></tr>
+  <tr><td><code>GRAB_SEARCH_MS</code></td><td>45000</td><td>找多久放弃</td></tr>
+</table>
+
+<h2>5. C 区放置（app_place.c · Task_PlaceC）</h2>
+<p>结构和 B 区完全对称，区别只在：</p>
+<table>
+  <tr><th></th><th>B 区 Task_GrabB</th><th>C 区 Task_PlaceC</th></tr>
+  <tr><td>找什么</td><td><code>0x02</code> 物料，<code>match = 颜色</code></td><td><code>0x03</code> 圆环，<code>match = 环号 i</code></td></tr>
+  <tr><td>先做什么</td><td><code>TurnPlate(i)</code></td><td><code>TurnPlate(i)</code></td></tr>
+  <tr><td>发什么</td><td><code>Plate_SendGrabReady()</code> → 0xAA</td><td><code>Plate_SendPlaceReady()</code> → 0xBB</td></tr>
+  <tr><td>等什么</td><td><code>0x67</code></td><td><code>0x68</code></td></tr>
+  <tr><td>宏</td><td><code>GRAB_*</code></td><td><code>PLACE_*</code>（值相同）</td></tr>
+</table>
+
+<h2>6. 视觉对位计算（app_align.c · Vision_AlignTo）</h2>
+<p>这是“一点一点挪”的核心，参数和计算都在这里：</p>
+<pre class="diagram">
+Vision_AlignTo(type, match, tol_mm, timeout_ms)
+  循环（直到 timeout）:
+    f = Vision_GetLatest()
+    f 为空 或 f-&gt;type != type          → 继续等
+    match != 0xFF 且 f-&gt;d2 != match   → 继续等
+
+    err_x = (int8_t)f-&gt;d0 - VIEW_X_ZERO      // 视野横向偏差
+    err_y = (int8_t)f-&gt;d1 - VIEW_Y_ZERO      // 视野纵向偏差
+
+    go     = err_x * VIEW_X_MM               // 转成“底盘前后”毫米（正=前进）
+    strafe = -err_y * VIEW_Y_MM              // 转成“底盘左右”毫米（正=右移）
+
+    |go| &lt; tol 且 |strafe| &lt; tol  →  Car_Stop(); return 1  （对准了）
+
+    |go| 超出   →  step = 限制在 ±ALIGN_STEP_MM；Car_GoDistance(step, ALIGN_GO_V)
+    strafe 偏右 →  Car_Strafe(+ALIGN_STRAFE_V)
+    strafe 偏左 →  Car_Strafe(-ALIGN_STRAFE_V)
+
+    HAL_Delay(ALIGN_STEP_MS);  Car_Stop();  HAL_Delay(20)
+  循环结束 → Car_Stop(); return 0
+</pre>
+
+<table>
+  <tr><th>宏 / 变量</th><th>当前值</th><th>说明</th></tr>
+  <tr><td><code>VIEW_X_ZERO</code></td><td>15</td><td>d0 的零点（物料在夹爪正下方时）</td></tr>
+  <tr><td><code>VIEW_Y_ZERO</code></td><td>35</td><td>d1 的零点（物料在夹爪正下方时）</td></tr>
+  <tr><td><code>VIEW_X_MM</code></td><td>1.94</td><td>d0 每 1 个单位 = 多少毫米</td></tr>
+  <tr><td><code>VIEW_Y_MM</code></td><td>-2.69</td><td>d1 每 1 个单位 = 多少毫米（含符号）</td></tr>
+  <tr><td><code>ALIGN_STEP_MM</code></td><td>5</td><td>前后一步最多 5mm</td></tr>
+  <tr><td><code>ALIGN_STRAFE_V</code></td><td>40</td><td>横移速度 %</td></tr>
+  <tr><td><code>ALIGN_STEP_MS</code></td><td>20</td><td>横移一步持续 20ms</td></tr>
+  <tr><td><code>ALIGN_GO_V</code></td><td>40</td><td>前后速度 %</td></tr>
+</table>
+
+<div class="tip">
+  <b>方向对应（记住这个）：</b>视野的横向 d0 ↔ 底盘前后；视野的纵向 d1 ↔ 底盘左右（相机和底盘差 90°）。<br>
+  物料偏右 → 底盘前进；偏左 → 后退；偏前 → 左移；偏后 → 右移。
+</div>
+
+<p>相关函数：</p>
+<ul>
+  <li><code>Vision_Wait(t, match, timeout_ms)</code>：只等一帧匹配的，不动车。被 <code>Task_AvoidA</code> 用到。</li>
+  <li><code>Vision_Align(tol, timeout)</code>：等于 <code>Vision_AlignTo(0x02, 0xFF, ...)</code>，不挑颜色。调试模式 5 用。</li>
+</ul>
+
+<h2>7. 底盘运动（app_motor.c → bsp_motor.c）</h2>
+<pre class="diagram">
+Car_SetDiffSpeed(base_fwd, turn)      ← 循迹用
+   ├─ left  = base_fwd + turn
+   ├─ right = base_fwd - turn
+   ├─ （乘整车极性 sign，CAR_LONGITUDINAL_REVERSED）
+   ├─ 超 ±100 时等比缩放
+   └─ Car_SetWheelSpeed(left, right, left, right)
+          └─ Car_LimitSpeed() → Motor_SetSpeed(MOTOR_LF/RF/LB/RB, speed)
+                 └─ Motor_SetSpeed()（bsp_motor.c）
+                      ├─ 限幅、按 MOTOR_xx_INVERT 取反
+                      ├─ Motor_SpeedToCompare() → 比较值
+                      └─ __HAL_TIM_SET_COMPARE() → TIM3/TIM4 PWM
+
+Car_Strafe(v)     →  Car_SetWheelSpeed(-v, v, v, -v)       （v>0 向右）
+Car_Stop()        →  Motor_StopAll() → 每个 Motor_Stop() → 比较值 0
+Car_Forward/Backward/TurnLeft/TurnRight → 同样走 Car_SetWheelSpeed
+Car_Init()        →  Motor_Init()（启动 8 路 PWM + StopAll）
+</pre>
+<table>
+  <tr><th>文件</th><th>函数</th><th>谁调用</th></tr>
+  <tr><td>app_motor.c</td><td><code>Car_SetDiffSpeed</code></td><td>Track_line（循迹）</td></tr>
+  <tr><td>app_motor.c</td><td><code>Car_Strafe</code></td><td>Vision_AlignTo（对位）</td></tr>
+  <tr><td>app_motor.c</td><td><code>Car_Stop</code></td><td>Race_Run / Vision_AlignTo / Car_GoDistance / Task_AvoidA</td></tr>
+  <tr><td>app_motor.c</td><td><code>Car_SetWheelSpeed</code></td><td>main（调试模式）/ Car_SetDiffSpeed / Car_Strafe</td></tr>
+  <tr><td>app_motor.c</td><td><code>Car_GoDistance</code>（在 app_mileage.c）</td><td>Task_GrabB / Task_PlaceC / Vision_AlignTo / Task_AvoidA</td></tr>
+  <tr><td>bsp_motor.c</td><td><code>Motor_SetSpeed</code></td><td>Car_SetWheelSpeed / Avoid_Strafe</td></tr>
+  <tr><td>bsp_motor.c</td><td><code>Motor_StopAll</code></td><td>Car_Stop / Motor_Init / Avoid_Stop / Avoid_StrafeToLine</td></tr>
+</table>
+
+<h2>8. 编码器与里程（bsp_encoder.c → app_mileage.c）</h2>
+<pre class="diagram">
+【中断】编码器 A 相上升沿
+   EXTI15_10_IRQHandler() → HAL_GPIO_EXTI_Callback(GPIO_Pin)
+        GPIO_PIN_11 → 根据 PA12 电平 Pulse[0]++/--
+        GPIO_PIN_14 → 根据 PC13 电平 Pulse[1]++/--
+        GPIO_PIN_15 → 根据 PA8  电平 Pulse[2]++/--
+        GPIO_PIN_13 → 根据 PB14 电平 Pulse[3]++/--
+
+【主循环】MotorSpeed_UpdateAll()
+   → 对 i=0..3：MotorSpeed_Calculation(i)
+        每 50ms（DELTA_TIME）取一次 Pulse[i] 并清零
+        distance[i]  = p × 2πR ÷ (GEAR_RATIO×FEEDBACK)
+        velocity[i]  = distance[i] ÷ dt × 1000
+        total_distance[i] += distance[i]
+
+Car_GetMileage() = (total_distance[0..3] 之和) / 4       （单位：米）
+
+Car_GoDistance(mm, speed)
+   start = Car_GetMileage(); target = mm/1000
+   target >= 0 ? Car_SetDiffSpeed(+speed,0) : Car_SetDiffSpeed(-speed,0)
+   while (1) {
+       gone = Car_GetMileage() - start;
+       MotorSpeed_UpdateAll();
+       target>=0 且 gone>=target → break
+       target< 0 且 gone<=target → break
+       超过 5 秒 → Car_Stop(); return 0
+       HAL_Delay(1);
+   }
+   Car_Stop(); return 1
+</pre>
+
+<h2>9. 视觉数据接收（bsp_vision.c）</h2>
+<pre class="diagram">
+【中断】USART2 收满 10 字节（DMA）
+   HAL_UART_RxCpltCallback(huart)      ← 在 bsp_vision.c
+     检查帧头 AA 55、帧尾 0D 0A
+     校验 sum = (type + d0 + d1 + d2 + d3) &amp; 0xFF == receiveData[7]
+     通过后写 visionFrame：
+        visionFrame.type  = receiveData[2]
+        visionFrame.d0    = receiveData[3]
+        visionFrame.d1    = receiveData[4]
+        visionFrame.d2    = receiveData[5]
+        visionFrame.d3    = receiveData[6]
+        visionFrame.tick  = HAL_GetTick()
+        visionFrame.valid = 1
+     若 type == 0x05 → valid = 0（无目标，清掉旧数据）
+     若 type == 0x01 → grabOrder[0..2] = d0..d2；orderReady = 1
+     最后重新 HAL_UART_Receive_DMA(&huart2, receiveData, 10)   ← 必须，不然只收一帧
+
+Vision_GetLatest()
+   valid == 0 → 返回 0
+   距上次收帧 &gt; 800ms → 返回 0（超时保护）
+   否则返回 &amp;visionFrame
+</pre>
+
+<table>
+  <tr><th>字段</th><th>含义</th></tr>
+  <tr><td><code>type</code></td><td>0x01 扫码 / 0x02 物料 / 0x03 圆环 / 0x04 方块 / 0x05 无目标</td></tr>
+  <tr><td><code>d0</code></td><td>0x02/0x03 = dx（视野横向，mm，int8）；0x04 = 距离 cm</td></tr>
+  <tr><td><code>d1</code></td><td>0x02/0x03 = dy（视野纵向，mm，int8）；0x04 = 横向偏移 mm</td></tr>
+  <tr><td><code>d2</code></td><td>0x02 = 颜色 / 0x03 = 环号 / 0x04 = 方块颜色</td></tr>
+  <tr><td><code>d3</code></td><td>固定 0</td></tr>
+  <tr><td><code>tick</code></td><td>收帧时刻（HAL_GetTick）</td></tr>
+  <tr><td><code>valid</code></td><td>1 = 有效</td></tr>
+</table>
+<p class="note">注意：<code>d0</code>/<code>d1</code> 是 <b>int8</b>，用的时候必须 <code>(int8_t)</code> 转换，否则 248 会被当成 248 而不是 -8。</p>
+
+<h2>10. 转盘与机械臂握手（bsp_plate.c）</h2>
+<pre class="diagram">
+plateInit()  → TIM2_CH1 PWM 启动
+                __HAL_TIM_SET_COMPARE(htim2, CH1, plate[0]=60)  （上电回 1 号位）
+                HAL_UART_Receive_IT(&huart1, plateData, 1)       （开机械臂接收）
+
+TurnPlate(1/2/3) → plate[0..2] = {60, 150, 245} → __HAL_TIM_SET_COMPARE
+
+Plate_SendGrabReady()  → armDone = 0；HAL_UART_Transmit(huart1, 0xAA)
+Plate_SendPlaceReady() → armDone = 0；HAL_UART_Transmit(huart1, 0xBB)
+
+【中断】USART1 收到 1 字节
+   HAL_UART_RxCpltCallback(huart)     ← bsp_vision.c 里分派到 USART1
+      → Plate_Receive()
+           若 plateData[0] == 0x67 或 0x68 → armDone = 该值
+           重新 HAL_UART_Receive_IT(&huart1, plateData, 1)
+
+Plate_WaitDone(timeout_ms)
+   循环：armDone != 0 → 返回 armDone
+         每 10ms 再补一次 HAL_UART_Receive_IT（防止接收停了）
+   超时 → 返回 0
+
+HAL_UART_ErrorCallback(huart)
+   USART1 出错（溢出）→ 清标志 + 重新开接收
+</pre>
+<p class="note"><code>ARM_TIMEOUT_MS = 40000</code>（机械臂一次约 35 秒）。</p>
+
+<h2>11. 中断与回调（异步入口）</h2>
+<table>
+  <tr><th>入口（Core/Src/stm32f1xx_it.c）</th><th>触发</th><th>回调（所在文件）</th><th>做了什么</th></tr>
+  <tr><td><code>EXTI15_10_IRQHandler</code></td><td>编码器 A 相上升沿</td><td><code>HAL_GPIO_EXTI_Callback</code>（bsp_encoder.c）</td><td>Pulse[0..3] 加/减</td></tr>
+  <tr><td><code>USART1_IRQHandler</code></td><td>机械臂回 0x67 / 0x68</td><td><code>HAL_UART_RxCpltCallback</code> → <code>Plate_Receive()</code></td><td>armDone = 0x67/0x68</td></tr>
+  <tr><td><code>USART2_IRQHandler</code> + DMA</td><td>视觉一帧 10 字节收完</td><td><code>HAL_UART_RxCpltCallback</code>（bsp_vision.c）</td><td>解析 → visionFrame / grabOrder / orderReady</td></tr>
+  <tr><td><code>SysTick_Handler</code></td><td>每 1ms</td><td><code>HAL_IncTick()</code></td><td>HAL_GetTick() 的时基</td></tr>
+</table>
+
+<h2>12. 全局变量表</h2>
+<table>
+  <tr><th>变量</th><th>所在文件</th><th>类型</th><th>谁写</th><th>谁读</th></tr>
+  <tr><td><code>visionFrame</code></td><td>bsp_vision.c</td><td>VISIONFRAME</td><td>USART2 中断（解析）</td><td>Vision_GetLatest → Race_Run / Vision_AlignTo / Vision_Wait / Task_AvoidA</td></tr>
+  <tr><td><code>receiveData[10]</code></td><td>bsp_vision.c</td><td>uint8_t[10]</td><td>USART2 DMA</td><td>中断里解析</td></tr>
+  <tr><td><code>grabOrder[3]</code></td><td>bsp_vision.c</td><td>volatile uint8_t[3]</td><td>USART2 中断（收到 0x01）</td><td>Task_GrabB（取第 i 个颜色）</td></tr>
+  <tr><td><code>orderReady</code></td><td>bsp_vision.c</td><td>volatile uint8_t</td><td>USART2 中断（0x01 且值合法）</td><td>Race_Run（QR 状态）、Task_GrabB</td></tr>
+  <tr><td><code>armDone</code></td><td>bsp_plate.c</td><td>volatile uint8_t</td><td>USART1 中断（0x67/0x68）</td><td>Plate_WaitDone</td></tr>
+  <tr><td><code>plate[3]</code></td><td>bsp_plate.c</td><td>int[3]</td><td>固定 {60,150,245}</td><td>TurnPlate / plateInit</td></tr>
+  <tr><td><code>total_distance[4]</code></td><td>bsp_encoder.c</td><td>float[4]</td><td>MotorSpeed_UpdateAll</td><td>Car_GetMileage</td></tr>
+  <tr><td><code>distance[4]</code> / <code>velocity[4]</code></td><td>bsp_encoder.c</td><td>float[4]</td><td>MotorSpeed_UpdateAll</td><td>（调试观察用）</td></tr>
+  <tr><td><code>Pulse[4]</code></td><td>bsp_encoder.c</td><td>volatile int32_t[4]</td><td>EXTI 中断</td><td>MotorSpeed_Calculation（读取后清零）</td></tr>
+  <tr><td><code>g_trackRaw</code></td><td>bsp_line_tracking.c</td><td>volatile uint8_t</td><td>Read_Tracking</td><td>（调试观察用）</td></tr>
+  <tr><td><code>s_car_speed</code></td><td>app_motor.c</td><td>static int16_t</td><td>Car_Init / Car_SetSpeed</td><td>Car_Forward/Backward/TurnLeft/TurnRight</td></tr>
+  <tr><td><code>s_state</code> / <code>s_fail</code></td><td>app_race.c</td><td>static uint8_t</td><td>Race_Run / Race_Reset</td><td>Race_Run</td></tr>
+  <tr><td><code>i</code>（static）</td><td>app_grab.c / app_place.c</td><td>static uint8_t</td><td>Task_GrabB / Task_PlaceC</td><td>同函数（记进度）</td></tr>
+  <tr><td><code>lostTick</code> <code>turning</code> <code>turnTick</code> <code>turnEndTick</code> <code>turnDir</code></td><td>app_line_tracking.c</td><td>static</td><td>Track_line</td><td>Track_line</td></tr>
+</table>
+
+<h2>13. 函数索引（app / bsp）</h2>
+<table>
+  <tr><th>文件</th><th>函数</th><th>一句话作用</th><th>谁调用它</th></tr>
+  <tr><td>app_race.c</td><td><code>Race_Run</code></td><td>比赛状态机，主循环反复调</td><td>main</td></tr>
+  <tr><td>app_race.c</td><td><code>Race_Reset</code></td><td>状态机复位</td><td>（当前没用到）</td></tr>
+  <tr><td>app_line_tracking.c</td><td><code>Track_line</code></td><td>一拍循迹：读探头 → 差速修正</td><td>Race_Run</td></tr>
+  <tr><td>app_grab.c</td><td><code>Task_GrabB</code></td><td>B 区抓取流程（对位 + 转盘 + 抓）</td><td>Race_Run、main（调试模式 7/11）</td></tr>
+  <tr><td>app_place.c</td><td><code>Task_PlaceC</code></td><td>C 区放置流程（对位 + 转盘 + 放）</td><td>Race_Run、main（调试模式 8/11）</td></tr>
+  <tr><td>app_align.c</td><td><code>Vision_AlignTo</code></td><td>对准指定类型/颜色/环号的目标</td><td>Task_GrabB、Task_PlaceC、Vision_Align</td></tr>
+  <tr><td>app_align.c</td><td><code>Vision_Align</code></td><td>对准 0x02（不挑颜色）</td><td>main（调试模式 5）</td></tr>
+  <tr><td>app_align.c</td><td><code>Vision_Wait</code></td><td>等一帧匹配的目标（不动车）</td><td>Task_AvoidA</td></tr>
+  <tr><td>app_mileage.c</td><td><code>Car_GetMileage</code></td><td>四轮平均里程（米）</td><td>Car_GoDistance</td></tr>
+  <tr><td>app_mileage.c</td><td><code>Car_GoDistance</code></td><td>定距直行（正前 / 负后）</td><td>Task_GrabB、Task_PlaceC、Vision_AlignTo、Task_AvoidA、main（调试 4）</td></tr>
+  <tr><td>app_motor.c</td><td><code>Car_Init</code></td><td>初始化默认速度 + 启动电机 PWM</td><td>main</td></tr>
+  <tr><td>app_motor.c</td><td><code>Car_SetDiffSpeed</code></td><td>差速行驶（巡迹用）</td><td>Track_line、Car_GoDistance</td></tr>
+  <tr><td>app_motor.c</td><td><code>Car_SetWheelSpeed</code></td><td>按四轮给速度</td><td>Car_SetDiffSpeed、Car_Strafe、Car_Forward 等、main</td></tr>
+  <tr><td>app_motor.c</td><td><code>Car_Strafe</code></td><td>横移（v&gt;0 向右）</td><td>Vision_AlignTo</td></tr>
+  <tr><td>app_motor.c</td><td><code>Car_Stop</code></td><td>停车</td><td>很多地方</td></tr>
+  <tr><td>app_motor.c</td><td><code>Car_Forward / Car_Backward / Car_TurnLeft / Car_TurnRight</code></td><td>四动作（主要调试用）</td><td>main（调试模式 2）</td></tr>
+  <tr><td>app_motor.c</td><td><code>Car_SetSpeed / Car_GetSpeed</code></td><td>设/读默认速度</td><td>（调试/扩展）</td></tr>
+  <tr><td>app_avoid.c</td><td><code>Task_AvoidA</code></td><td>A 区绕行（等 0x04 → 按颜色绕）</td><td>main（调试模式 9）</td></tr>
+  <tr><td>app_avoid.c</td><td><code>Avoid_Strafe / Avoid_Stop / Avoid_StrafeToLine</code></td><td>横移 / 停 / 横移找线</td><td>Task_AvoidA 等</td></tr>
+  <tr><td>bsp_motor.c</td><td><code>Motor_Init / Motor_SetSpeed / Motor_Stop / Motor_Brake / Motor_StopAll</code></td><td>底层电机驱动（TIM PWM）</td><td>app_motor、app_avoid</td></tr>
+  <tr><td>bsp_line_tracking.c</td><td><code>Read_Tracking</code></td><td>读五路电平（bit4..bit0）</td><td>Track_line、Avoid_StrafeToLine</td></tr>
+  <tr><td>bsp_encoder.c</td><td><code>MotorSpeed_UpdateAll</code></td><td>更新四轮里程/速度</td><td>Race_Run、Car_GoDistance、main</td></tr>
+  <tr><td>bsp_encoder.c</td><td><code>MotorSpeed_Calculation</code></td><td>算单个轮子（内部用）</td><td>MotorSpeed_UpdateAll</td></tr>
+  <tr><td>bsp_encoder.c</td><td><code>HAL_GPIO_EXTI_Callback</code></td><td>编码器脉冲计数（中断）</td><td>HAL（EXTI 中断）</td></tr>
+  <tr><td>bsp_vision.c</td><td><code>Vision_GetLatest</code></td><td>取最新有效帧（800ms 过期）</td><td>Race_Run、Vision_AlignTo、Vision_Wait、Task_AvoidA</td></tr>
+  <tr><td>bsp_vision.c</td><td><code>HAL_UART_RxCpltCallback</code></td><td>串口接收完成分派</td><td>HAL（USART1/2 中断）</td></tr>
+  <tr><td>bsp_plate.c</td><td><code>plateInit / TurnPlate</code></td><td>转盘舵机初始化 / 转到 1~3 号</td><td>main、Task_GrabB、Task_PlaceC</td></tr>
+  <tr><td>bsp_plate.c</td><td><code>Plate_SendGrabReady / Plate_SendPlaceReady</code></td><td>发 0xAA / 0xBB 给机械臂</td><td>Task_GrabB / Task_PlaceC</td></tr>
+  <tr><td>bsp_plate.c</td><td><code>Plate_WaitDone</code></td><td>等 0x67/0x68（带超时）</td><td>Task_GrabB、Task_PlaceC、main（调试 6）</td></tr>
+  <tr><td>bsp_plate.c</td><td><code>Plate_Receive</code></td><td>处理机械臂回包（中断回调里）</td><td>HAL_UART_RxCpltCallback</td></tr>
+  <tr><td>bsp_plate.c</td><td><code>HAL_UART_ErrorCallback</code></td><td>串口出错后重开接收</td><td>HAL（出错时）</td></tr>
+</table>
+
+<h2>14. 文件思维导图</h2>
+<div class="mind boxed">
+  <ul>
+    <li><b>Competation 工程</b>
+      <ul>
+        <li><b>Core/</b>（CubeMX 生成，<span class="note">一般不用改</span>）
+          <ul>
+            <li>Src/main.c —— 初始化 + 主循环</li>
+            <li>Src/tim.c —— TIM2(转盘) / TIM3、TIM4(电机 PWM)</li>
+            <li>Src/usart.c —— USART1(机械臂) / USART2(视觉)</li>
+            <li>Src/gpio.c / dma.c / i2c.c / stm32f1xx_it.c（中断入口）</li>
+          </ul>
+        </li>
+        <li><b>app/</b>（业务逻辑）
+          <ul>
+            <li>app_race.c —— <code>Race_Run</code>：6 个状态的主流程</li>
+            <li>app_line_tracking.c —— <code>Track_line</code>：循迹 + 直角 + 丢线</li>
+            <li>app_motor.c —— <code>Car_*</code>：前进/后退/转/停/横移/差速</li>
+            <li>app_mileage.c —— <code>Car_GetMileage / Car_GoDistance</code>：靠编码器定距</li>
+            <li>app_align.c —— <code>Vision_Wait / Vision_AlignTo / Vision_Align</code>：一点点对位</li>
+            <li>app_grab.c —— <code>Task_GrabB</code>：B 区抓取流程</li>
+            <li>app_place.c —— <code>Task_PlaceC</code>：C 区放置流程</li>
+            <li>app_avoid.c —— <code>Task_AvoidA</code>：A 区绕行（现在视觉不给 0x04，闲置）</li>
+          </ul>
+        </li>
+        <li><b>bsp/</b>（硬件驱动，只跟外设打交道）
+          <ul>
+            <li>bsp_motor.c —— 电机 PWM（TIM3/TIM4）</li>
+            <li>bsp_line_tracking.c —— <code>Read_Tracking</code>（五路探头）</li>
+            <li>bsp_encoder.c —— <code>Pulse[4]</code>、测速、里程（EXTI 回调）</li>
+            <li>bsp_vision.c —— 视觉串口、帧解析、<code>visionFrame</code></li>
+            <li>bsp_plate.c —— 转盘舵机 + 机械臂串口握手</li>
+          </ul>
+        </li>
+      </ul>
+    </li>
+  </ul>
+</div>
+
+<h2>15. 我建议你这样用它</h2>
+<ol>
+  <li><b>先只看第 2 节</b>（状态机）—— 你要能把 6 个状态、各自的触发条件背下来。</li>
+  <li><b>再看第 3、4 节</b>（循迹、抓取）—— 这两块比赛时最常用。</li>
+  <li><b>最后看第 7、8、9、10 节</b>（底层数据是怎样变成动作的），对不上就回来看索引表。</li>
+</ol>
+
+<div class="boxed">
+  <b>三个自测题（能答上来你就真懂了）：</b>
+  <ol>
+    <li>车在 B 区循迹时，是什么条件让它停下来开始抓？它在哪个文件、哪个函数里判断？</li>
+    <li>视觉报 <code>d0 = 40</code>，按当前参数，说明物料要往哪个方向挪？为什么？</li>
+    <li><code>Car_GoDistance(100, 40)</code> 这个 100 是谁量出来的？它是怎么知道已经走了 100mm 的？</li>
+  </ol>
+</div>
+
+<p class="note" style="margin-top:40px">生成于 2026-12-18 · 如果代码又改了，以文件为准；图上的宏值是当时的当前值。</p>
+
+</body>
+</html>
